@@ -8,6 +8,26 @@ A bilingual (Arabic RTL default / English LTR) **Client, Contract, HR, Asset/Uni
 
 ---
 
+## Screenshots (Demo Mode)
+
+### Desktop
+
+| Sign-In | Dashboard |
+| :---: | :---: |
+| ![Desktop Sign-In](./docs/screenshots/desktop-login.png) | ![Desktop Dashboard](./docs/screenshots/desktop-dashboard.png) |
+
+| Invoices & Payments | Units & Assets |
+| :---: | :---: |
+| ![Desktop Invoices & Payments](./docs/screenshots/desktop-invoices.png) | ![Desktop Units & Assets](./docs/screenshots/desktop-units.png) |
+
+### Mobile
+
+| Sign-In | Dashboard | Contracts |
+| :---: | :---: | :---: |
+| ![Mobile Sign-In](./docs/screenshots/mobile-login.png) | ![Mobile Dashboard](./docs/screenshots/mobile-dashboard.png) | ![Mobile Contracts](./docs/screenshots/mobile-contracts.png) |
+
+---
+
 ## Architecture Overview
 
 ```mermaid
@@ -202,26 +222,6 @@ Deploy `web` and `worker` behind a TLS-terminating reverse proxy (Nginx / Caddy)
 - OpenAPI 3.1 Specification: [docs/openapi.yaml](./docs/openapi.yaml)
 - Arabic User Guides: [docs/guides/ar/README.md](./docs/guides/ar/README.md)
 - English User Guides: [docs/guides/en/README.md](./docs/guides/en/README.md)
-
----
-
-## Screenshots (Demo Mode)
-
-### Desktop
-
-| Sign-In | Dashboard |
-| :---: | :---: |
-| ![Desktop Sign-In](./docs/screenshots/desktop-login.png) | ![Desktop Dashboard](./docs/screenshots/desktop-dashboard.png) |
-
-| Invoices & Payments | Units & Assets |
-| :---: | :---: |
-| ![Desktop Invoices & Payments](./docs/screenshots/desktop-invoices.png) | ![Desktop Units & Assets](./docs/screenshots/desktop-units.png) |
-
-### Mobile
-
-| Sign-In | Dashboard | Contracts |
-| :---: | :---: | :---: |
-| ![Mobile Sign-In](./docs/screenshots/mobile-login.png) | ![Mobile Dashboard](./docs/screenshots/mobile-dashboard.png) | ![Mobile Contracts](./docs/screenshots/mobile-contracts.png) |
 
 ---
 
