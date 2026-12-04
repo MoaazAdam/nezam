@@ -37,14 +37,16 @@ jobs:
       - run: npm run check:i18n
       - name: Prepare CI database roles & migrations
         env:
-          DATABASE_URL: postgresql://postgres:postgres_ci_password@localhost:5432/nezam_test
+          ADMIN_DATABASE_URL: postgresql://postgres:postgres_ci_password@localhost:5432/nezam_test
+          DATABASE_URL: postgresql://nezam_owner:owner_ci@localhost:5432/nezam_test
         run: |
-          psql "$DATABASE_URL" -c "CREATE ROLE nezam_owner WITH LOGIN PASSWORD 'owner_ci' CREATEDB CREATEROLE;"
-          psql "$DATABASE_URL" -c "CREATE ROLE nezam_app WITH LOGIN PASSWORD 'app_ci' NOSUPERUSER NOBYPASSRLS;"
-          psql "$DATABASE_URL" -c "CREATE ROLE nezam_worker WITH LOGIN PASSWORD 'worker_ci' NOSUPERUSER NOBYPASSRLS;"
-          psql "$DATABASE_URL" -c "CREATE ROLE nezam_backup WITH LOGIN PASSWORD 'backup_ci' NOSUPERUSER BYPASSRLS;"
-          psql "$DATABASE_URL" -c "GRANT pg_read_all_data TO nezam_backup;"
-          psql "$DATABASE_URL" -c "CREATE EXTENSION IF NOT EXISTS btree_gist;"
+          psql "$ADMIN_DATABASE_URL" -c "CREATE ROLE nezam_owner WITH LOGIN PASSWORD 'owner_ci' CREATEDB CREATEROLE;"
+          psql "$ADMIN_DATABASE_URL" -c "CREATE ROLE nezam_app WITH LOGIN PASSWORD 'app_ci' NOSUPERUSER NOBYPASSRLS;"
+          psql "$ADMIN_DATABASE_URL" -c "CREATE ROLE nezam_worker WITH LOGIN PASSWORD 'worker_ci' NOSUPERUSER NOBYPASSRLS;"
+          psql "$ADMIN_DATABASE_URL" -c "CREATE ROLE nezam_backup WITH LOGIN PASSWORD 'backup_ci' NOSUPERUSER BYPASSRLS;"
+          psql "$ADMIN_DATABASE_URL" -c "GRANT pg_read_all_data TO nezam_backup;"
+          psql "$ADMIN_DATABASE_URL" -c "ALTER DATABASE nezam_test OWNER TO nezam_owner;"
+          psql "$ADMIN_DATABASE_URL" -c "ALTER SCHEMA public OWNER TO nezam_owner;"
           npx prisma migrate deploy
       - name: Run unit & integration tests
         env:
