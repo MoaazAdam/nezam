@@ -1,5 +1,7 @@
 # Nezam — نظام
 
+**Live Demo:** https://nezam-management.vercel.app
+
 A bilingual (Arabic RTL default / English LTR) **Client, Contract, HR, Asset/Unit, Request, Task, Compliance, and Invoice Management System** built with Next.js 16 (App Router), TypeScript (strict), PostgreSQL 17+, Prisma ORM 7, Better Auth, `pg-boss`, Playwright, and ExcelJS.
 
 > **Portfolio Showcase Notice:** All companies, clients, contracts, employees, residents, documents, and financial amounts in this repository and its demo seed are **100% fictional**. All demo accounts use `@example.com` addresses and fictional ID/tax numbers.
@@ -205,9 +207,21 @@ Deploy `web` and `worker` behind a TLS-terminating reverse proxy (Nginx / Caddy)
 
 ## Screenshots (Demo Mode)
 
-- Arabic Sign-In (RTL): `docs/screenshots/login-ar.png`
-- Arabic Dashboard (RTL): `docs/screenshots/dashboard-ar.png`
-- English Dashboard (LTR): `docs/screenshots/dashboard-en.png`
+### Desktop
+
+| Sign-In | Dashboard |
+| :---: | :---: |
+| ![Desktop Sign-In](./docs/screenshots/desktop-login.png) | ![Desktop Dashboard](./docs/screenshots/desktop-dashboard.png) |
+
+| Invoices & Payments | Units & Assets |
+| :---: | :---: |
+| ![Desktop Invoices & Payments](./docs/screenshots/desktop-invoices.png) | ![Desktop Units & Assets](./docs/screenshots/desktop-units.png) |
+
+### Mobile
+
+| Sign-In | Dashboard | Contracts |
+| :---: | :---: | :---: |
+| ![Mobile Sign-In](./docs/screenshots/mobile-login.png) | ![Mobile Dashboard](./docs/screenshots/mobile-dashboard.png) | ![Mobile Contracts](./docs/screenshots/mobile-contracts.png) |
 
 ---
 
