@@ -1,0 +1,1435 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================================
+// Enums
+// ============================================================================
+
+enum RoleType {
+  ADMIN
+  SUPERVISOR
+  EMPLOYEE
+  CLIENT
+  RESIDENT
+}
+
+enum UserStatus {
+  INVITED
+  ACTIVE
+  DISABLED
+}
+
+enum MfaStatus {
+  PENDING_CHALLENGE
+  PENDING_SETUP
+  VERIFIED
+}
+
+enum Locale {
+  ar
+  en
+}
+
+enum ContractStatus {
+  DRAFT
+  ACTIVE
+  EXPIRED
+  TERMINATED
+}
+
+enum BillingCycle {
+  MONTHLY
+  QUARTERLY
+  SEMI_ANNUAL
+  ANNUAL
+}
+
+enum DeductionRuleType {
+  FIXED
+  PER_OCCURRENCE
+  PER_DELAY_DAY
+  PERCENT_OF_PERIOD
+  PER_VACANT_POSITION_DAY
+}
+
+enum AssignmentStatus {
+  ACTIVE
+  ENDED
+}
+
+enum AttendanceSource {
+  PORTAL
+  SUPERVISOR
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum AbsenceSourceType {
+  LEAVE
+  SECONDMENT
+}
+
+enum UnitStatus {
+  AVAILABLE
+  RESERVED
+  OCCUPIED
+  UNDER_MAINTENANCE
+  OUT_OF_SERVICE
+}
+
+enum UnitReadiness {
+  READY
+  NOT_READY
+}
+
+enum AssetCondition {
+  EXCELLENT
+  GOOD
+  FAIR
+  POOR
+  RETIRED
+}
+
+enum AllocationStatus {
+  ACTIVE
+  VACATED
+}
+
+enum HandoverType {
+  MOVE_IN
+  MOVE_OUT
+}
+
+enum RequestType {
+  UNIT_APPLICATION
+  VACATING
+  TRANSFER
+  LEAVE
+  SECONDMENT
+  OVERTIME
+  MAINTENANCE
+}
+
+enum RequestStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  RETURNED
+  APPROVED
+  REJECTED
+  EXCLUDED
+  WAITLISTED
+  OFFERED
+  FULFILLED
+  CANCELLED
+}
+
+enum OfferStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+}
+
+enum OfferExpiryPolicy {
+  KEEP_POSITION
+  REMOVE
+}
+
+enum DecisionOutcome {
+  APPROVE
+  REJECT
+  RETURN
+  EXCLUDE
+}
+
+enum TaskType {
+  MAINTENANCE
+  SAFETY
+  INSPECTION
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum TaskStatus {
+  NEW
+  ASSIGNED
+  IN_PROGRESS
+  ON_HOLD
+  COMPLETED
+  VERIFIED
+  REOPENED
+  CANCELLED
+}
+
+enum ViolationStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  CANCELLED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  CANCELLED
+}
+
+enum PaymentMethod {
+  BANK_TRANSFER
+  CASH
+  CHEQUE
+  OTHER
+}
+
+enum EmailStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+enum ExportFormat {
+  PDF
+  XLSX
+}
+
+enum JobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+// ============================================================================
+// Identity & Access
+// ============================================================================
+
+model User {
+  id               String     @id @default(uuid()) @db.Uuid
+  name             String
+  nameAr           String?
+  email            String     @unique
+  emailVerified    Boolean    @default(false)
+  image            String?
+  status           UserStatus @default(INVITED)
+  locale           Locale     @default(ar)
+  twoFactorEnabled Boolean    @default(false)
+  clientId         String?    @db.Uuid
+  archivedAt       DateTime?  @db.Timestamptz(6)
+  archivedById     String?    @db.Uuid
+  createdAt        DateTime   @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime   @updatedAt @db.Timestamptz(6)
+  version          Int        @default(1)
+
+  client              Client?              @relation(fields: [clientId], references: [id])
+  sessions            Session[]
+  accounts            Account[]
+  twoFactors          TwoFactor[]
+  roles               UserRole[]
+  contractMemberships ContractMembership[]
+  employee            Employee?
+  allocations         Allocation[]
+  requests            Request[]            @relation("RequestRequester")
+  assignedTasks       Task[]               @relation("TaskAssignee")
+  notifications       Notification[]
+  invitationsSent     Invitation[]         @relation("InvitationCreator")
+
+  @@index([clientId])
+  @@index([status])
+  @@map("users")
+}
+
+model Session {
+  id             String    @id @default(uuid()) @db.Uuid
+  userId         String    @db.Uuid
+  token          String    @unique
+  expiresAt      DateTime  @db.Timestamptz(6)
+  ipAddress      String?
+  userAgent      String?
+  mfaStatus      MfaStatus @default(PENDING_CHALLENGE)
+  lastActivityAt DateTime  @default(now()) @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Account {
+  id                    String    @id @default(uuid()) @db.Uuid
+  accountId             String
+  providerId            String
+  userId                String    @db.Uuid
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime? @db.Timestamptz(6)
+  refreshTokenExpiresAt DateTime? @db.Timestamptz(6)
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Verification {
+  id         String   @id @default(uuid()) @db.Uuid
+  identifier String
+  value      String
+  expiresAt  DateTime @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([identifier])
+  @@map("verifications")
+}
+
+model TwoFactor {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  secret      String
+  backupCodes String
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("two_factors")
+}
+
+model UserRole {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  role      RoleType
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, role])
+  @@index([role])
+  @@map("user_roles")
+}
+
+model ContractMembership {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  contractId String   @db.Uuid
+  role       RoleType
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contract Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, contractId, role])
+  @@index([contractId])
+  @@map("contract_memberships")
+}
+
+model Invitation {
+  id          String     @id @default(uuid()) @db.Uuid
+  email       String
+  name        String
+  nameAr      String?
+  roles       RoleType[]
+  contractIds String[]   @db.Uuid
+  clientId    String?    @db.Uuid
+  tokenHash   String     @unique
+  expiresAt   DateTime   @db.Timestamptz(6)
+  acceptedAt  DateTime?  @db.Timestamptz(6)
+  createdById String     @db.Uuid
+  createdAt   DateTime   @default(now()) @db.Timestamptz(6)
+
+  createdBy User @relation("InvitationCreator", fields: [createdById], references: [id])
+
+  @@index([email])
+  @@map("invitations")
+}
+
+model RateLimitEntry {
+  id          String    @id @default(uuid()) @db.Uuid
+  key         String    @unique
+  count       Int       @default(0)
+  windowStart DateTime  @db.Timestamptz(6)
+  lockedUntil DateTime? @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(6)
+
+  @@map("rate_limit_entries")
+}
+
+// ============================================================================
+// Clients & Contracts
+// ============================================================================
+
+model Client {
+  id                 String    @id @default(uuid()) @db.Uuid
+  nameEn             String
+  nameAr             String
+  registrationNumber String    @unique
+  taxNumber          String    @unique
+  email              String?
+  phone              String?
+  addressEn          String?
+  addressAr          String?
+  notes              String?
+  archivedAt         DateTime? @db.Timestamptz(6)
+  archivedById       String?   @db.Uuid
+  createdAt          DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @db.Timestamptz(6)
+  version            Int       @default(1)
+
+  contacts  ClientContact[]
+  contracts Contract[]
+  users     User[]
+  documents Document[]
+
+  @@index([archivedAt])
+  @@map("clients")
+}
+
+model ClientContact {
+  id           String    @id @default(uuid()) @db.Uuid
+  clientId     String    @db.Uuid
+  nameEn       String
+  nameAr       String
+  title        String?
+  email        String
+  phone        String?
+  isPrimary    Boolean   @default(false)
+  archivedAt   DateTime? @db.Timestamptz(6)
+  archivedById String?   @db.Uuid
+  createdAt    DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @db.Timestamptz(6)
+  version      Int       @default(1)
+
+  client Client @relation(fields: [clientId], references: [id])
+
+  @@index([clientId])
+  @@map("client_contacts")
+}
+
+model Contract {
+  id            String         @id @default(uuid()) @db.Uuid
+  clientId      String         @db.Uuid
+  number        String         @unique
+  titleEn       String
+  titleAr       String
+  status        ContractStatus @default(DRAFT)
+  startDate     DateTime       @db.Date
+  endDate       DateTime       @db.Date
+  value         Decimal        @db.Decimal(18, 2)
+  billingCycle  BillingCycle   @default(MONTHLY)
+  vatRate       Decimal        @default(0.14) @db.Decimal(5, 4)
+  renewedFromId String?        @unique @db.Uuid
+  activatedAt   DateTime?      @db.Timestamptz(6)
+  terminatedAt  DateTime?      @db.Timestamptz(6)
+  terminationReason String?
+  archivedAt    DateTime?      @db.Timestamptz(6)
+  archivedById  String?        @db.Uuid
+  createdAt     DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime       @updatedAt @db.Timestamptz(6)
+  version       Int            @default(1)
+
+  client        Client               @relation(fields: [clientId], references: [id])
+  renewedFrom   Contract?            @relation("ContractRenewal", fields: [renewedFromId], references: [id])
+  renewedTo     Contract?            @relation("ContractRenewal")
+  clauses       ContractClause[]
+  memberships   ContractMembership[]
+  documents     Document[]
+  positions     Position[]
+  employees     Employee[]
+  unitGroups    UnitGroup[]
+  requests      Request[]
+  tasks         Task[]
+  violations    Violation[]
+  invoices      Invoice[]
+  notifications Notification[]
+
+  @@index([clientId])
+  @@index([status])
+  @@index([endDate])
+  @@map("contracts")
+}
+
+model ContractClause {
+  id                String            @id @default(uuid()) @db.Uuid
+  contractId        String            @db.Uuid
+  clauseGroupId     String            @db.Uuid
+  versionNumber     Int               @default(1)
+  code              String
+  titleEn           String
+  titleAr           String
+  descriptionEn     String
+  descriptionAr     String
+  effectiveFrom     DateTime          @db.Date
+  effectiveTo       DateTime?         @db.Date
+  targetMetric      String
+  targetValue       Decimal           @db.Decimal(18, 2)
+  unitOfMeasure     String
+  deductionRuleType DeductionRuleType
+  deductionAmount   Decimal           @db.Decimal(18, 2)
+  deductionCap      Decimal?          @db.Decimal(18, 2)
+  isCurrent         Boolean           @default(true)
+  createdAt         DateTime          @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime          @updatedAt @db.Timestamptz(6)
+
+  contract     Contract            @relation(fields: [contractId], references: [id])
+  measurements ClauseMeasurement[]
+  violations   Violation[]
+
+  @@unique([clauseGroupId, versionNumber])
+  @@index([contractId, isCurrent])
+  @@map("contract_clauses")
+}
+
+model Document {
+  id           String    @id @default(uuid()) @db.Uuid
+  clientId     String?   @db.Uuid
+  contractId   String?   @db.Uuid
+  entityType   String
+  entityId     String    @db.Uuid
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  storageKey   String    @unique
+  storageMode  String
+  checksumSha256 String
+  uploadedById String    @db.Uuid
+  archivedAt   DateTime? @db.Timestamptz(6)
+  archivedById String?   @db.Uuid
+  createdAt    DateTime  @default(now()) @db.Timestamptz(6)
+
+  client   Client?   @relation(fields: [clientId], references: [id])
+  contract Contract? @relation(fields: [contractId], references: [id])
+
+  @@index([contractId])
+  @@index([entityType, entityId])
+  @@map("documents")
+}
+
+// ============================================================================
+// HR Module
+// ============================================================================
+
+model JobTitle {
+  id        String     @id @default(uuid()) @db.Uuid
+  code      String     @unique
+  titleEn   String
+  titleAr   String
+  grade     Int        @default(1)
+  createdAt DateTime   @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime   @updatedAt @db.Timestamptz(6)
+
+  positions Position[]
+
+  @@map("job_titles")
+}
+
+model Position {
+  id           String    @id @default(uuid()) @db.Uuid
+  contractId   String    @db.Uuid
+  jobTitleId   String    @db.Uuid
+  code         String
+  titleEn      String
+  titleAr      String
+  isActive     Boolean   @default(true)
+  archivedAt   DateTime? @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @db.Timestamptz(6)
+  version      Int       @default(1)
+
+  contract    Contract             @relation(fields: [contractId], references: [id])
+  jobTitle    JobTitle             @relation(fields: [jobTitleId], references: [id])
+  assignments PositionAssignment[]
+
+  @@unique([contractId, code])
+  @@index([contractId])
+  @@map("positions")
+}
+
+model Employee {
+  id                    String    @id @default(uuid()) @db.Uuid
+  userId                String    @unique @db.Uuid
+  contractId            String    @db.Uuid
+  employeeNumber        String    @unique
+  fullNameEn            String
+  fullNameAr            String
+  nationalIdEncrypted   String
+  nationalIdHmac        String    @unique
+  bankDetailsEncrypted  String?
+  birthDate             DateTime  @db.Date
+  hireDate              DateTime  @db.Date
+  expectedRetirementDate DateTime @db.Date
+  familySize            Int       @default(1)
+  serviceEndDate        DateTime? @db.Date
+  serviceEndReason      String?
+  archivedAt            DateTime? @db.Timestamptz(6)
+  archivedById          String?   @db.Uuid
+  createdAt             DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @db.Timestamptz(6)
+  version               Int       @default(1)
+
+  user           User                    @relation(fields: [userId], references: [id])
+  contract       Contract                @relation(fields: [contractId], references: [id])
+  assignments    PositionAssignment[]
+  attendances    Attendance[]
+  leaveBalances  LeaveBalance[]
+  leaves         Leave[]
+  secondments    Secondment[]
+  absencePeriods EmployeeAbsencePeriod[]
+  overtimes      Overtime[]
+  transfers      Transfer[]
+
+  @@index([contractId])
+  @@index([expectedRetirementDate])
+  @@map("employees")
+}
+
+model PositionAssignment {
+  id         String           @id @default(uuid()) @db.Uuid
+  contractId String           @db.Uuid
+  positionId String           @db.Uuid
+  employeeId String           @db.Uuid
+  isPrimary  Boolean          @default(true)
+  status     AssignmentStatus @default(ACTIVE)
+  startDate  DateTime         @db.Date
+  endDate    DateTime?        @db.Date
+  createdAt  DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime         @updatedAt @db.Timestamptz(6)
+
+  position Position @relation(fields: [positionId], references: [id])
+  employee Employee @relation(fields: [employeeId], references: [id])
+
+  @@index([contractId])
+  @@index([positionId, status])
+  @@index([employeeId, status])
+  @@map("position_assignments")
+}
+
+model Attendance {
+  id               String           @id @default(uuid()) @db.Uuid
+  contractId       String           @db.Uuid
+  employeeId       String           @db.Uuid
+  workDate         DateTime         @db.Date
+  checkInAt        DateTime?        @db.Timestamptz(6)
+  checkOutAt       DateTime?        @db.Timestamptz(6)
+  source           AttendanceSource @default(PORTAL)
+  correctionReason String?
+  overrideLeave    Boolean          @default(false)
+  recordedById     String           @db.Uuid
+  createdAt        DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime         @updatedAt @db.Timestamptz(6)
+  version          Int              @default(1)
+
+  employee Employee @relation(fields: [employeeId], references: [id])
+
+  @@unique([employeeId, workDate])
+  @@index([contractId, workDate])
+  @@map("attendances")
+}
+
+model Holiday {
+  id        String   @id @default(uuid()) @db.Uuid
+  date      DateTime @unique @db.Date
+  nameEn    String
+  nameAr    String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@map("holidays")
+}
+
+model LeaveType {
+  id             String   @id @default(uuid()) @db.Uuid
+  code           String   @unique
+  nameEn         String
+  nameAr         String
+  annualAllowance Int     @default(21)
+  isPaid         Boolean  @default(true)
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+
+  balances LeaveBalance[]
+  leaves   Leave[]
+
+  @@map("leave_types")
+}
+
+model LeaveBalance {
+  id          String   @id @default(uuid()) @db.Uuid
+  contractId  String   @db.Uuid
+  employeeId  String   @db.Uuid
+  leaveTypeId String   @db.Uuid
+  year        Int
+  entitledDays Int
+  usedDays    Int      @default(0)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  employee  Employee  @relation(fields: [employeeId], references: [id])
+  leaveType LeaveType @relation(fields: [leaveTypeId], references: [id])
+
+  @@unique([employeeId, leaveTypeId, year])
+  @@index([contractId])
+  @@map("leave_balances")
+}
+
+model Leave {
+  id          String         @id @default(uuid()) @db.Uuid
+  contractId  String         @db.Uuid
+  employeeId  String         @db.Uuid
+  leaveTypeId String         @db.Uuid
+  requestId   String?        @unique @db.Uuid
+  startDate   DateTime       @db.Date
+  endDate     DateTime       @db.Date
+  workingDays Int
+  status      ApprovalStatus @default(PENDING)
+  reason      String?
+  createdAt   DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime       @updatedAt @db.Timestamptz(6)
+  version     Int            @default(1)
+
+  employee  Employee  @relation(fields: [employeeId], references: [id])
+  leaveType LeaveType @relation(fields: [leaveTypeId], references: [id])
+
+  @@index([contractId])
+  @@index([employeeId, status])
+  @@map("leaves")
+}
+
+model Secondment {
+  id                 String         @id @default(uuid()) @db.Uuid
+  contractId         String         @db.Uuid
+  employeeId         String         @db.Uuid
+  requestId          String?        @unique @db.Uuid
+  destinationEntity  String
+  startDate          DateTime       @db.Date
+  endDate            DateTime       @db.Date
+  status             ApprovalStatus @default(PENDING)
+  reason             String?
+  createdAt          DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime       @updatedAt @db.Timestamptz(6)
+  version            Int            @default(1)
+
+  employee Employee @relation(fields: [employeeId], references: [id])
+
+  @@index([contractId])
+  @@index([employeeId, status])
+  @@map("secondments")
+}
+
+model EmployeeAbsencePeriod {
+  id         String            @id @default(uuid()) @db.Uuid
+  contractId String            @db.Uuid
+  employeeId String            @db.Uuid
+  sourceType AbsenceSourceType
+  sourceId   String            @db.Uuid
+  startDate  DateTime          @db.Date
+  endDate    DateTime          @db.Date
+  createdAt  DateTime          @default(now()) @db.Timestamptz(6)
+
+  employee Employee @relation(fields: [employeeId], references: [id])
+
+  @@unique([sourceType, sourceId])
+  @@index([employeeId])
+  @@map("employee_absence_periods")
+}
+
+model Overtime {
+  id                String         @id @default(uuid()) @db.Uuid
+  contractId        String         @db.Uuid
+  employeeId        String         @db.Uuid
+  requestId         String?        @unique @db.Uuid
+  workDate          DateTime       @db.Date
+  approvedHours     Decimal        @db.Decimal(5, 2)
+  paidEligibleHours Decimal        @default(0) @db.Decimal(5, 2)
+  status            ApprovalStatus @default(PENDING)
+  reason            String
+  createdAt         DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime       @updatedAt @db.Timestamptz(6)
+  version           Int            @default(1)
+
+  employee Employee @relation(fields: [employeeId], references: [id])
+
+  @@index([contractId])
+  @@index([employeeId, workDate])
+  @@map("overtimes")
+}
+
+model Transfer {
+  id             String         @id @default(uuid()) @db.Uuid
+  contractId     String         @db.Uuid
+  toContractId   String         @db.Uuid
+  employeeId     String         @db.Uuid
+  requestId      String?        @unique @db.Uuid
+  effectiveDate  DateTime       @db.Date
+  status         ApprovalStatus @default(PENDING)
+  reason         String
+  createdAt      DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime       @updatedAt @db.Timestamptz(6)
+  version        Int            @default(1)
+
+  employee Employee @relation(fields: [employeeId], references: [id])
+
+  @@index([contractId])
+  @@index([employeeId])
+  @@map("transfers")
+}
+
+// ============================================================================
+// Assets & Units
+// ============================================================================
+
+model UnitGroup {
+  id               String            @id @default(uuid()) @db.Uuid
+  contractId       String            @db.Uuid
+  code             String
+  nameEn           String
+  nameAr           String
+  offerExpiryDays  Int               @default(7)
+  offerExpiryPolicy OfferExpiryPolicy @default(REMOVE)
+  archivedAt       DateTime?         @db.Timestamptz(6)
+  createdAt        DateTime          @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime          @updatedAt @db.Timestamptz(6)
+  version          Int               @default(1)
+
+  contract         Contract          @relation(fields: [contractId], references: [id])
+  units            Unit[]
+  assets           Asset[]
+  eligibilityRules EligibilityRule[]
+  waitingList      WaitingListEntry[]
+  requests         Request[]
+
+  @@unique([contractId, code])
+  @@index([contractId])
+  @@map("unit_groups")
+}
+
+model Unit {
+  id              String        @id @default(uuid()) @db.Uuid
+  contractId      String        @db.Uuid
+  unitGroupId     String        @db.Uuid
+  code            String
+  unitType        String
+  maxFamilySize   Int           @default(4)
+  status          UnitStatus    @default(AVAILABLE)
+  condition       AssetCondition @default(GOOD)
+  readiness       UnitReadiness @default(READY)
+  readinessReason String?
+  archivedAt      DateTime?     @db.Timestamptz(6)
+  createdAt       DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime      @updatedAt @db.Timestamptz(6)
+  version         Int           @default(1)
+
+  unitGroup   UnitGroup            @relation(fields: [unitGroupId], references: [id])
+  assets      Asset[]
+  allocations Allocation[]
+  offers      UnitOffer[]
+  tasks       Task[]
+  inspections HandoverInspection[]
+
+  @@unique([unitGroupId, code])
+  @@index([contractId])
+  @@index([unitGroupId, status, readiness])
+  @@map("units")
+}
+
+model Asset {
+  id           String         @id @default(uuid()) @db.Uuid
+  contractId   String         @db.Uuid
+  unitGroupId  String         @db.Uuid
+  unitId       String?        @db.Uuid
+  code         String
+  nameEn       String
+  nameAr       String
+  category     String
+  condition    AssetCondition @default(GOOD)
+  serialNumber String?
+  archivedAt   DateTime?      @db.Timestamptz(6)
+  createdAt    DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime       @updatedAt @db.Timestamptz(6)
+  version      Int            @default(1)
+
+  unitGroup UnitGroup @relation(fields: [unitGroupId], references: [id])
+  unit      Unit?     @relation(fields: [unitId], references: [id])
+
+  @@unique([contractId, code])
+  @@index([unitId])
+  @@map("assets")
+}
+
+model Allocation {
+  id             String           @id @default(uuid()) @db.Uuid
+  contractId     String           @db.Uuid
+  unitId         String           @db.Uuid
+  residentUserId String           @db.Uuid
+  requestId      String?          @unique @db.Uuid
+  status         AllocationStatus @default(ACTIVE)
+  startDate      DateTime         @db.Date
+  endDate        DateTime?        @db.Date
+  vacatingDueDate DateTime?       @db.Date
+  vacatingReason String?
+  createdAt      DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime         @updatedAt @db.Timestamptz(6)
+  version        Int              @default(1)
+
+  unit        Unit                 @relation(fields: [unitId], references: [id])
+  resident    User                 @relation(fields: [residentUserId], references: [id])
+  inspections HandoverInspection[]
+
+  @@index([contractId])
+  @@index([unitId, status])
+  @@index([residentUserId, status])
+  @@map("allocations")
+}
+
+model HandoverInspection {
+  id           String       @id @default(uuid()) @db.Uuid
+  contractId   String       @db.Uuid
+  allocationId String       @db.Uuid
+  unitId       String       @db.Uuid
+  type         HandoverType
+  checklist    Json
+  notes        String?
+  inspectorId  String       @db.Uuid
+  inspectedAt  DateTime     @default(now()) @db.Timestamptz(6)
+
+  allocation Allocation @relation(fields: [allocationId], references: [id])
+  unit       Unit       @relation(fields: [unitId], references: [id])
+
+  @@index([contractId])
+  @@index([allocationId])
+  @@map("handover_inspections")
+}
+
+// ============================================================================
+// Requests, Approvals & Waiting List
+// ============================================================================
+
+model Request {
+  id                  String        @id @default(uuid()) @db.Uuid
+  contractId          String        @db.Uuid
+  requesterId         String        @db.Uuid
+  unitGroupId         String?       @db.Uuid
+  type                RequestType
+  status              RequestStatus @default(DRAFT)
+  sequence            Int           @default(autoincrement())
+  submittedAt         DateTime?     @db.Timestamptz(6)
+  returnedAt          DateTime?     @db.Timestamptz(6)
+  preferredUnitType   String?
+  payload             Json
+  currentStepOrder    Int           @default(1)
+  archivedAt          DateTime?     @db.Timestamptz(6)
+  createdAt           DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime      @updatedAt @db.Timestamptz(6)
+  version             Int           @default(1)
+
+  contract          Contract           @relation(fields: [contractId], references: [id])
+  requester         User               @relation("RequestRequester", fields: [requesterId], references: [id])
+  unitGroup         UnitGroup?         @relation(fields: [unitGroupId], references: [id])
+  eligibilityChecks EligibilityCheck[]
+  waitingListEntry  WaitingListEntry?
+  unitOffers        UnitOffer[]
+  approvalSteps     ApprovalStep[]
+  decisions         Decision[]
+
+  @@index([contractId, status, type])
+  @@index([requesterId])
+  @@map("requests")
+}
+
+model EligibilityRule {
+  id              String   @id @default(uuid()) @db.Uuid
+  contractId      String   @db.Uuid
+  unitGroupId     String   @db.Uuid
+  minServiceMonths Int     @default(0)
+  minJobGrade     Int      @default(1)
+  maxFamilySize   Int?
+  requireNoActiveAllocation Boolean @default(true)
+  requireNoActiveExclusion  Boolean @default(true)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(6)
+
+  unitGroup UnitGroup @relation(fields: [unitGroupId], references: [id])
+
+  @@index([unitGroupId, isActive])
+  @@map("eligibility_rules")
+}
+
+model EligibilityCheck {
+  id            String   @id @default(uuid()) @db.Uuid
+  contractId    String   @db.Uuid
+  requestId     String   @db.Uuid
+  stage         String
+  passed        Boolean
+  rulesSnapshot Json
+  results       Json
+  manualChecklist Json?
+  checkedById   String   @db.Uuid
+  checkedAt     DateTime @default(now()) @db.Timestamptz(6)
+
+  request Request @relation(fields: [requestId], references: [id])
+
+  @@index([requestId])
+  @@map("eligibility_checks")
+}
+
+model WaitingListEntry {
+  id          String   @id @default(uuid()) @db.Uuid
+  contractId  String   @db.Uuid
+  unitGroupId String   @db.Uuid
+  unitType    String
+  requestId   String   @unique @db.Uuid
+  applicantId String   @db.Uuid
+  submittedAt DateTime @db.Timestamptz(6)
+  sequence    Int
+  isActive    Boolean  @default(true)
+  removedReason String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  unitGroup UnitGroup @relation(fields: [unitGroupId], references: [id])
+  request   Request   @relation(fields: [requestId], references: [id])
+
+  @@index([unitGroupId, unitType, isActive, submittedAt, sequence])
+  @@map("waiting_list_entries")
+}
+
+model UnitOffer {
+  id         String      @id @default(uuid()) @db.Uuid
+  contractId String      @db.Uuid
+  requestId  String      @db.Uuid
+  unitId     String      @db.Uuid
+  offeredById String     @db.Uuid
+  status     OfferStatus @default(PENDING)
+  expiresAt  DateTime    @db.Timestamptz(6)
+  respondedAt DateTime?  @db.Timestamptz(6)
+  skipReason String?
+  createdAt  DateTime    @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime    @updatedAt @db.Timestamptz(6)
+  version    Int         @default(1)
+
+  request Request @relation(fields: [requestId], references: [id])
+  unit    Unit    @relation(fields: [unitId], references: [id])
+
+  @@index([contractId, status])
+  @@index([requestId])
+  @@map("unit_offers")
+}
+
+model ApprovalStep {
+  id         String         @id @default(uuid()) @db.Uuid
+  contractId String         @db.Uuid
+  requestId  String         @db.Uuid
+  stepOrder  Int
+  role       RoleType
+  status     ApprovalStatus @default(PENDING)
+  createdAt  DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime       @updatedAt @db.Timestamptz(6)
+
+  request Request @relation(fields: [requestId], references: [id])
+
+  @@unique([requestId, stepOrder])
+  @@map("approval_steps")
+}
+
+model Decision {
+  id             String          @id @default(uuid()) @db.Uuid
+  contractId     String          @db.Uuid
+  requestId      String          @db.Uuid
+  stepOrder      Int
+  actorId        String          @db.Uuid
+  outcome        DecisionOutcome
+  reason         String?
+  supersedesId   String?         @db.Uuid
+  createdAt      DateTime        @default(now()) @db.Timestamptz(6)
+
+  request    Request   @relation(fields: [requestId], references: [id])
+  supersedes Decision? @relation("DecisionCorrection", fields: [supersedesId], references: [id])
+  supersededBy Decision[] @relation("DecisionCorrection")
+
+  @@index([requestId])
+  @@map("decisions")
+}
+
+model IdempotencyRecord {
+  id           String   @id @default(uuid()) @db.Uuid
+  key          String
+  userId       String   @db.Uuid
+  endpoint     String
+  responseCode Int
+  responseBody Json
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([userId, endpoint, key])
+  @@map("idempotency_records")
+}
+
+// ============================================================================
+// Tasks & Maintenance
+// ============================================================================
+
+model Task {
+  id             String       @id @default(uuid()) @db.Uuid
+  contractId     String       @db.Uuid
+  unitId         String?      @db.Uuid
+  type           TaskType
+  priority       TaskPriority @default(MEDIUM)
+  status         TaskStatus   @default(NEW)
+  titleEn        String
+  titleAr        String
+  description    String
+  assigneeId     String?      @db.Uuid
+  reportedById   String       @db.Uuid
+  dueAt          DateTime     @db.Timestamptz(6)
+  completedAt    DateTime?    @db.Timestamptz(6)
+  verifiedAt     DateTime?    @db.Timestamptz(6)
+  verifiedById   String?      @db.Uuid
+  recurrenceDays Int?
+  archivedAt     DateTime?    @db.Timestamptz(6)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(6)
+  version        Int          @default(1)
+
+  contract Contract    @relation(fields: [contractId], references: [id])
+  unit     Unit?       @relation(fields: [unitId], references: [id])
+  assignee User?       @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  events   TaskEvent[]
+
+  @@index([contractId, status])
+  @@index([assigneeId])
+  @@index([dueAt])
+  @@map("tasks")
+}
+
+model TaskEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  contractId String   @db.Uuid
+  taskId     String   @db.Uuid
+  actorId    String   @db.Uuid
+  eventType  String
+  comment    String?
+  metadata   Json?
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+
+  task Task @relation(fields: [taskId], references: [id])
+
+  @@index([taskId])
+  @@map("task_events")
+}
+
+// ============================================================================
+// Compliance & Violations
+// ============================================================================
+
+model ClauseMeasurement {
+  id              String   @id @default(uuid()) @db.Uuid
+  contractId      String   @db.Uuid
+  clauseId        String   @db.Uuid
+  periodStart     DateTime @db.Date
+  periodEnd       DateTime @db.Date
+  actualValue     Decimal  @db.Decimal(18, 2)
+  achievementPct  Decimal  @db.Decimal(6, 2)
+  notes           String?
+  recordedById    String   @db.Uuid
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+
+  clause ContractClause @relation(fields: [clauseId], references: [id])
+
+  @@index([contractId, periodStart])
+  @@map("clause_measurements")
+}
+
+model Violation {
+  id                    String          @id @default(uuid()) @db.Uuid
+  contractId            String          @db.Uuid
+  clauseId              String          @db.Uuid
+  status                ViolationStatus @default(DRAFT)
+  occurredOn            DateTime        @db.Date
+  descriptionEn         String
+  descriptionAr         String
+  unitsCount            Decimal         @default(1) @db.Decimal(18, 2)
+  periodValue           Decimal         @default(0) @db.Decimal(18, 2)
+  calculatedAmount      Decimal         @db.Decimal(18, 2)
+  calculationBreakdown  Json
+  appliedAmount         Decimal         @default(0) @db.Decimal(18, 2)
+  createdById           String          @db.Uuid
+  approvedById          String?         @db.Uuid
+  approvedAt            DateTime?       @db.Timestamptz(6)
+  cancelledReason       String?
+  archivedAt            DateTime?       @db.Timestamptz(6)
+  createdAt             DateTime        @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime        @updatedAt @db.Timestamptz(6)
+  version               Int             @default(1)
+
+  contract   Contract               @relation(fields: [contractId], references: [id])
+  clause     ContractClause         @relation(fields: [clauseId], references: [id])
+  comments   ViolationComment[]
+  deductions DeductionApplication[]
+
+  @@index([contractId, status])
+  @@map("violations")
+}
+
+model ViolationComment {
+  id          String   @id @default(uuid()) @db.Uuid
+  contractId  String   @db.Uuid
+  violationId String   @db.Uuid
+  authorId    String   @db.Uuid
+  body        String
+  isObjection Boolean  @default(false)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  violation Violation @relation(fields: [violationId], references: [id])
+
+  @@index([violationId])
+  @@map("violation_comments")
+}
+
+model DeductionApplication {
+  id          String    @id @default(uuid()) @db.Uuid
+  contractId  String    @db.Uuid
+  violationId String    @db.Uuid
+  invoiceId   String    @db.Uuid
+  amount      Decimal   @db.Decimal(18, 2)
+  releasedAt  DateTime? @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(6)
+
+  violation Violation @relation(fields: [violationId], references: [id])
+  invoice   Invoice   @relation(fields: [invoiceId], references: [id])
+
+  @@index([violationId])
+  @@index([invoiceId])
+  @@map("deduction_applications")
+}
+
+// ============================================================================
+// Billing & Invoices
+// ============================================================================
+
+model NumberSequence {
+  id         String @id @default(uuid()) @db.Uuid
+  key        String @unique
+  prefix     String
+  lastNumber Int    @default(0)
+
+  @@map("number_sequences")
+}
+
+model Invoice {
+  id               String        @id @default(uuid()) @db.Uuid
+  contractId       String        @db.Uuid
+  number           String?
+  status           InvoiceStatus @default(DRAFT)
+  periodStart      DateTime      @db.Date
+  periodEnd        DateTime      @db.Date
+  issueDate        DateTime?     @db.Date
+  dueDate          DateTime?     @db.Date
+  subtotal         Decimal       @default(0) @db.Decimal(18, 2)
+  deductionsTotal  Decimal       @default(0) @db.Decimal(18, 2)
+  taxableAmount    Decimal       @default(0) @db.Decimal(18, 2)
+  vatRate          Decimal       @default(0.14) @db.Decimal(5, 4)
+  vatAmount        Decimal       @default(0) @db.Decimal(18, 2)
+  totalAmount      Decimal       @default(0) @db.Decimal(18, 2)
+  paidAmount       Decimal       @default(0) @db.Decimal(18, 2)
+  creditedAmount   Decimal       @default(0) @db.Decimal(18, 2)
+  archivedAt       DateTime?     @db.Timestamptz(6)
+  createdAt        DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime      @updatedAt @db.Timestamptz(6)
+  version          Int           @default(1)
+
+  contract    Contract               @relation(fields: [contractId], references: [id])
+  lines       InvoiceLine[]
+  deductions  DeductionApplication[]
+  creditNotes CreditNote[]
+  payments    Payment[]
+
+  @@index([contractId, status])
+  @@index([dueDate])
+  @@map("invoices")
+}
+
+model InvoiceLine {
+  id          String  @id @default(uuid()) @db.Uuid
+  contractId  String  @db.Uuid
+  invoiceId   String  @db.Uuid
+  descriptionEn String
+  descriptionAr String
+  quantity    Decimal @db.Decimal(10, 2)
+  unitPrice   Decimal @db.Decimal(18, 2)
+  lineTotal   Decimal @db.Decimal(18, 2)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id])
+
+  @@index([invoiceId])
+  @@map("invoice_lines")
+}
+
+model CreditNote {
+  id            String   @id @default(uuid()) @db.Uuid
+  contractId    String   @db.Uuid
+  invoiceId     String   @db.Uuid
+  number        String   @unique
+  amount        Decimal  @db.Decimal(18, 2)
+  isFullCredit  Boolean  @default(false)
+  reason        String
+  issuedById    String   @db.Uuid
+  issuedAt      DateTime @default(now()) @db.Timestamptz(6)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id])
+
+  @@index([invoiceId])
+  @@map("credit_notes")
+}
+
+model Payment {
+  id           String        @id @default(uuid()) @db.Uuid
+  contractId   String        @db.Uuid
+  invoiceId    String        @db.Uuid
+  amount       Decimal       @db.Decimal(18, 2)
+  paidDate     DateTime      @db.Date
+  method       PaymentMethod
+  reference    String?
+  isReversal   Boolean       @default(false)
+  reversesId   String?       @db.Uuid
+  recordedById String        @db.Uuid
+  createdAt    DateTime      @default(now()) @db.Timestamptz(6)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id])
+
+  @@index([invoiceId])
+  @@map("payments")
+}
+
+// ============================================================================
+// System, Notifications, Audit & Backups
+// ============================================================================
+
+model Notification {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  contractId String?   @db.Uuid
+  type       String
+  titleEn    String
+  titleAr    String
+  bodyEn     String
+  bodyAr     String
+  linkUrl    String?
+  readAt     DateTime? @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(6)
+
+  user     User      @relation(fields: [userId], references: [id])
+  contract Contract? @relation(fields: [contractId], references: [id])
+
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+model EmailOutbox {
+  id          String      @id @default(uuid()) @db.Uuid
+  toEmail     String
+  locale      Locale      @default(ar)
+  subject     String
+  htmlBody    String
+  textBody    String
+  status      EmailStatus @default(PENDING)
+  attempts    Int         @default(0)
+  lastError   String?
+  sentAt      DateTime?   @db.Timestamptz(6)
+  createdAt   DateTime    @default(now()) @db.Timestamptz(6)
+
+  @@index([status])
+  @@map("email_outbox")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  contractId String?  @db.Uuid
+  action     String
+  entityType String
+  entityId   String?  @db.Uuid
+  ipAddress  String?
+  before     Json?
+  after      Json?
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([actorId])
+  @@index([contractId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model Setting {
+  key       String   @id
+  value     Json
+  updatedBy String?  @db.Uuid
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@map("settings")
+}
+
+model ExportJob {
+  id          String       @id @default(uuid()) @db.Uuid
+  requestedBy String       @db.Uuid
+  contractId  String?      @db.Uuid
+  reportType  String
+  format      ExportFormat
+  locale      Locale       @default(ar)
+  filters     Json
+  status      JobStatus    @default(PENDING)
+  storageKey  String?
+  error       String?
+  createdAt   DateTime     @default(now()) @db.Timestamptz(6)
+  completedAt DateTime?    @db.Timestamptz(6)
+
+  @@index([requestedBy])
+  @@map("export_jobs")
+}
+
+model BackupRun {
+  id          String    @id @default(uuid()) @db.Uuid
+  status      JobStatus
+  filePath    String?
+  sizeBytes   Int?
+  checksum    String?
+  error       String?
+  startedAt   DateTime  @default(now()) @db.Timestamptz(6)
+  completedAt DateTime? @db.Timestamptz(6)
+
+  @@map("backup_runs")
+}
+
+model AlertDispatch {
+  id          String   @id @default(uuid()) @db.Uuid
+  eventType   String
+  entityId    String   @db.Uuid
+  threshold   String
+  dispatchedAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([eventType, entityId, threshold])
+  @@map("alert_dispatches")
+}

@@ -1,0 +1,135 @@
+openapi: 3.1.0
+info:
+  title: Nezam (نظام) API v1
+  version: 1.0.0
+  description: Internal Client, Contract, HR, Asset, Compliance, and Billing Management API.
+servers:
+  - url: http://localhost:3000/api/v1
+paths:
+  /auth/login:
+    post:
+      summary: Sign in with email and password (fail-closed MFA session)
+      responses:
+        "200": { description: Session created; returns mfaStatus }
+        "401": { description: Invalid credentials }
+        "429": { description: Rate limited }
+  /auth/mock-google:
+    post:
+      summary: Demo Mode mock Google sign-in for seeded users (still enforces 2FA)
+      responses:
+        "200": { description: Session created; returns mfaStatus }
+        "404": { description: Disabled when DEMO_MODE=false }
+  /auth/mfa/setup:
+    post:
+      summary: Initiate TOTP 2FA setup and generate backup codes
+      responses:
+        "200": { description: TOTP secret, otpauthUri, and backup codes }
+    put:
+      summary: Confirm TOTP 2FA setup and rotate session to VERIFIED
+      responses:
+        "200": { description: 2FA enabled }
+  /auth/mfa/verify:
+    post:
+      summary: Verify TOTP or backup code and rotate session to VERIFIED
+      responses:
+        "200": { description: MFA verified }
+  /auth/sessions:
+    get:
+      summary: List active user sessions
+      responses:
+        "200": { description: Active sessions list }
+    delete:
+      summary: Revoke a specific session
+      responses:
+        "200": { description: Session revoked }
+  /invitations:
+    post:
+      summary: Create user invitation (Admin only)
+      responses:
+        "201": { description: Invitation created }
+  /invitations/accept:
+    post:
+      summary: Accept invitation and set password
+      responses:
+        "201": { description: Account activated }
+  /clients:
+    get:
+      summary: List scoped clients (paginated, searchable)
+      responses:
+        "200": { description: Paginated clients }
+    post:
+      summary: Create client (Admin only; enforces BR-01 duplicate checks)
+      responses:
+        "201": { description: Client created }
+  /clients/{id}:
+    get: { summary: Get client details (404 if unauthorized), responses: { "200": { description: OK }, "404": { description: Not found } } }
+    patch: { summary: Update client with optimistic version lock (BR-03), responses: { "200": { description: OK }, "409": { description: Stale version } } }
+    delete: { summary: Archive client (BR-25), responses: { "200": { description: Archived } } }
+  /contracts:
+    get: { summary: List scoped contracts, responses: { "200": { description: OK } } }
+    post: { summary: Create draft contract, responses: { "201": { description: Created } } }
+  /contracts/{id}:
+    get: { summary: Get contract details & clauses, responses: { "200": { description: OK }, "404": { description: Not found } } }
+  /contracts/{id}/activate:
+    post: { summary: Activate contract (BR-17), responses: { "200": { description: Activated } } }
+  /contracts/{id}/terminate:
+    post: { summary: Terminate active contract, responses: { "200": { description: Terminated } } }
+  /contracts/{id}/renew:
+    post: { summary: Renew contract creating linked draft, responses: { "201": { description: Created } } }
+  /contracts/{id}/clauses:
+    post: { summary: Add or version contract clause, responses: { "201": { description: Created } } }
+  /documents:
+    post: { summary: Upload private document (BR-27 magic bytes + 10MB limit), responses: { "201": { description: Uploaded } } }
+  /files/{id}:
+    get: { summary: Permission-checked private file download + audit log, responses: { "200": { description: File stream }, "404": { description: Not found } } }
+  /hr/positions:
+    get: { summary: List positions, responses: { "200": { description: OK } } }
+    post: { summary: Create position, responses: { "201": { description: Created } } }
+    put: { summary: Assign employee to position, responses: { "201": { description: Assigned } } }
+  /hr/employees:
+    get: { summary: List employees (masked IDs; Client sees positions only), responses: { "200": { description: OK } } }
+    post: { summary: Create employee with AES-256-GCM encrypted National ID, responses: { "201": { description: Created } } }
+  /hr/attendance:
+    post: { summary: Record check-in/out or supervisor correction (BR-14), responses: { "201": { description: Recorded } } }
+  /hr/leaves:
+    post: { summary: Request/approve leave (BR-13), responses: { "201": { description: Created } } }
+    delete: { summary: Cancel leave and restore balance (BR-13), responses: { "200": { description: Cancelled } } }
+  /hr/overtime:
+    post: { summary: Record approved overtime (BR-15), responses: { "201": { description: Created } } }
+  /units:
+    get: { summary: List units, responses: { "200": { description: OK } } }
+    post: { summary: Create unit, responses: { "201": { description: Created } } }
+  /requests:
+    get: { summary: List requests, responses: { "200": { description: OK } } }
+    post: { summary: Create request with idempotency key (BR-02), responses: { "201": { description: Created } } }
+  /requests/{id}/decision:
+    post: { summary: Record immutable approval decision (BR-08, BR-09), responses: { "200": { description: Decided } } }
+  /offers:
+    post: { summary: Offer Ready+Available unit to waitlisted applicant (BR-04, BR-07), responses: { "201": { description: Offered } } }
+  /offers/{id}/respond:
+    post: { summary: Accept or decline unit offer + handover (BR-10), responses: { "200": { description: Responded } } }
+  /tasks:
+    get: { summary: List tasks, responses: { "200": { description: OK } } }
+    post: { summary: Create task (BR-11 critical safety -> unit NOT_READY), responses: { "201": { description: Created } } }
+  /tasks/{id}/transition:
+    post: { summary: Transition task status, responses: { "200": { description: Transitioned } } }
+  /violations:
+    get: { summary: List violations, responses: { "200": { description: OK } } }
+    post: { summary: Create violation with deduction breakdown, responses: { "201": { description: Created } } }
+  /violations/{id}/approve:
+    post: { summary: Approve violation (Admin only, BR-22), responses: { "200": { description: Approved } } }
+  /violations/{id}/comments:
+    post: { summary: Add client/supervisor comment or objection, responses: { "201": { description: Added } } }
+  /invoices:
+    get: { summary: List invoices, responses: { "200": { description: OK } } }
+    post: { summary: Create draft invoice with approved deductions (BR-21, BR-22, BR-23), responses: { "201": { description: Created } } }
+  /invoices/{id}/issue:
+    post: { summary: Issue invoice and assign gapless sequential number (BR-18), responses: { "200": { description: Issued } } }
+  /invoices/{id}/payments:
+    post: { summary: Record manual payment (BR-20), responses: { "201": { description: Recorded } } }
+  /invoices/{id}/credit-notes:
+    post: { summary: Issue credit note (BR-19, BR-21), responses: { "201": { description: Created } } }
+  /exports:
+    get: { summary: Export invoices/reports as Arabic/English PDF or XLSX, responses: { "200": { description: File download } } }
+  /audit:
+    get: { summary: List append-only audit log (Admin only), responses: { "200": { description: OK } } }

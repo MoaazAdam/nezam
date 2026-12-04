@@ -1,0 +1,107 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #f6f8fb;
+  --bg-surface: #ffffff;
+  --bg-muted: #f1f5f9;
+  --bg-elevated: #ffffff;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --accent-teal: #0f766e;
+  --accent-teal-hover: #115e59;
+  --accent-teal-soft: #ccfbf1;
+  --status-success: #15803d;
+  --status-warning: #b45309;
+  --status-danger: #b91c1c;
+  --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.03);
+}
+
+.dark {
+  --bg-canvas: #090e1a;
+  --bg-surface: #111827;
+  --bg-muted: #1e293b;
+  --bg-elevated: #172033;
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --border-subtle: #1e293b;
+  --border-strong: #334155;
+  --accent-teal: #14b8a6;
+  --accent-teal-hover: #2dd4bf;
+  --accent-teal-soft: #134e4a;
+  --status-success: #4ade80;
+  --status-warning: #fbbf24;
+  --status-danger: #f87171;
+  --shadow-card: 0 1px 2px 0 rgb(0 0 0 / 0.25);
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-ibm-plex-arabic), var(--font-ibm-plex-sans), system-ui, sans-serif;
+}
+
+[dir="ltr"] body {
+  font-family: var(--font-ibm-plex-sans), var(--font-ibm-plex-arabic), system-ui, sans-serif;
+}
+
+/* Consistent subtle card elevation */
+.nezam-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.75rem;
+  box-shadow: var(--shadow-card);
+}
+
+/* Consistent table polish */
+.nezam-table-wrap {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.75rem;
+  box-shadow: var(--shadow-card);
+  overflow-x: auto;
+}
+
+.nezam-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+  font-size: 0.875rem;
+}
+
+.nezam-table thead {
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-muted);
+}
+
+.nezam-table th {
+  padding: 0.75rem 1rem;
+  text-align: start;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.nezam-table td {
+  padding: 0.875rem 1rem;
+  text-align: start;
+  vertical-align: middle;
+}
+
+.nezam-table tbody tr {
+  border-top: 1px solid var(--border-subtle);
+  transition: background-color 120ms ease;
+}
+
+.nezam-table tbody tr:first-child {
+  border-top: none;
+}
+
+.nezam-table tbody tr:hover {
+  background-color: color-mix(in srgb, var(--bg-muted) 55%, transparent);
+}

@@ -1,0 +1,79 @@
+name: Nezam CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres_ci_password
+          POSTGRES_DB: nezam_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run check:i18n
+      - name: Prepare CI database roles & migrations
+        env:
+          DATABASE_URL: postgresql://postgres:postgres_ci_password@localhost:5432/nezam_test
+        run: |
+          psql "$DATABASE_URL" -c "CREATE ROLE nezam_owner WITH LOGIN PASSWORD 'owner_ci' CREATEDB CREATEROLE;"
+          psql "$DATABASE_URL" -c "CREATE ROLE nezam_app WITH LOGIN PASSWORD 'app_ci' NOSUPERUSER NOBYPASSRLS;"
+          psql "$DATABASE_URL" -c "CREATE ROLE nezam_worker WITH LOGIN PASSWORD 'worker_ci' NOSUPERUSER NOBYPASSRLS;"
+          psql "$DATABASE_URL" -c "CREATE ROLE nezam_backup WITH LOGIN PASSWORD 'backup_ci' NOSUPERUSER BYPASSRLS;"
+          psql "$DATABASE_URL" -c "GRANT pg_read_all_data TO nezam_backup;"
+          psql "$DATABASE_URL" -c "CREATE EXTENSION IF NOT EXISTS btree_gist;"
+          npx prisma migrate deploy
+      - name: Run unit & integration tests
+        env:
+          NODE_ENV: test
+          DEMO_MODE: "true"
+          AUTH_GOOGLE_MODE: mock
+          DATABASE_URL: postgresql://nezam_owner:owner_ci@localhost:5432/nezam_test
+          DATABASE_URL_APP: postgresql://nezam_app:app_ci@localhost:5432/nezam_test
+          DATABASE_URL_WORKER: postgresql://nezam_worker:worker_ci@localhost:5432/nezam_test
+          DATABASE_URL_BACKUP: postgresql://nezam_backup:backup_ci@localhost:5432/nezam_test
+          TEST_DATABASE_URL: postgresql://nezam_owner:owner_ci@localhost:5432/nezam_test
+          TEST_DATABASE_URL_APP: postgresql://nezam_app:app_ci@localhost:5432/nezam_test
+          BETTER_AUTH_SECRET: ci_secret_minimum_32_characters_long_123456
+          FIELD_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          BLIND_INDEX_KEY: fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210
+          BACKUP_ENCRYPTION_KEY: 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
+        run: npm test
+      - name: Build production app
+        env:
+          NODE_ENV: production
+          DEMO_MODE: "true"
+          ALLOW_DEMO_IN_PRODUCTION: "true"
+          AUTH_GOOGLE_MODE: mock
+          DATABASE_URL: postgresql://nezam_owner:owner_ci@localhost:5432/nezam_test
+          DATABASE_URL_APP: postgresql://nezam_app:app_ci@localhost:5432/nezam_test
+          DATABASE_URL_WORKER: postgresql://nezam_worker:worker_ci@localhost:5432/nezam_test
+          DATABASE_URL_BACKUP: postgresql://nezam_backup:backup_ci@localhost:5432/nezam_test
+          BETTER_AUTH_SECRET: ci_secret_minimum_32_characters_long_123456
+          FIELD_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          BLIND_INDEX_KEY: fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210
+          BACKUP_ENCRYPTION_KEY: 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
+        run: npm run build

@@ -1,0 +1,62 @@
+name: Nezam Scheduled Worker
+
+on:
+  schedule:
+    # Runs every 5 minutes (note: GitHub Actions cron may have a few minutes of delay
+    # and scheduled workflows are paused after 60 days of repository inactivity).
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: nezam-worker
+  cancel-in-progress: false
+
+jobs:
+  run-worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npx prisma generate
+
+      - name: Cache Playwright Chromium
+        uses: actions/cache@v4
+        id: playwright-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run worker once
+        env:
+          NODE_ENV: production
+          APP_URL: ${{ secrets.APP_URL }}
+          DEMO_MODE: "true"
+          ALLOW_DEMO_IN_PRODUCTION: "true"
+          STORAGE_MODE: cloudinary
+          MAIL_MODE: smtp
+          AUTH_GOOGLE_MODE: mock
+          DATABASE_URL_WORKER: ${{ secrets.DATABASE_URL_WORKER }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          FIELD_ENCRYPTION_KEY: ${{ secrets.FIELD_ENCRYPTION_KEY }}
+          BLIND_INDEX_KEY: ${{ secrets.BLIND_INDEX_KEY }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_SECURE: ${{ secrets.SMTP_SECURE }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          SMTP_FROM: ${{ secrets.SMTP_FROM }}
+        run: npm run worker:once

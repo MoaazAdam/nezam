@@ -1,0 +1,18 @@
+# UNVERIFIED in build environment (Docker not installed locally)
+FROM node:24-bookworm-slim AS base
+WORKDIR /app
+
+COPY package.json package-lock.json* ./
+RUN npm ci
+
+COPY . .
+RUN npx prisma generate
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    postgresql-client-17 \
+    chromium \
+    && rm -rf /var/lib/apt/lists/*
+ENV PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium
+
+ENV NODE_ENV=production
+CMD ["npx", "tsx", "src/worker/index.ts"]

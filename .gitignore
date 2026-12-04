@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+dist/
+src/generated/
+.env*
+!.env.example
+storage/
+backups/
+playwright-report/
+test-results/
+coverage/
+*.tsbuildinfo
+worker_test.*.log
