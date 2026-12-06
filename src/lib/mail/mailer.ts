@@ -3,6 +3,23 @@ import { EmailStatus } from "@/generated/prisma/client";
 import { getEnv } from "@/env";
 import { withDbContext } from "@/lib/db/context";
 
+const BLOCKED_DEMO_DOMAINS = new Set(["example.com", "example.org", "example.net", "localhost"]);
+const BLOCKED_DEMO_TLDS = [".example", ".test", ".invalid", ".localhost"];
+
+/**
+ * Returns true for seeded demo addresses (@example.com) and RFC 2606/6761
+ * reserved domains so SMTP never sends real emails to fake/demo recipients.
+ */
+export function isDemoOrReservedEmail(email: string): boolean {
+  const normalized = email.trim().toLowerCase();
+  const atIdx = normalized.lastIndexOf("@");
+  if (atIdx === -1) return true;
+  const domain = normalized.slice(atIdx + 1);
+  if (!domain) return true;
+  if (BLOCKED_DEMO_DOMAINS.has(domain)) return true;
+  return BLOCKED_DEMO_TLDS.some((tld) => domain.endsWith(tld));
+}
+
 export async function processPendingEmails(): Promise<number> {
   const env = getEnv();
 
@@ -28,6 +45,21 @@ export async function processPendingEmails(): Promise<number> {
 
   let processed = 0;
   for (const item of pending) {
+    if (isDemoOrReservedEmail(item.toEmail)) {
+      await withDbContext({ role: "worker", systemJob: true }, async (tx) => {
+        await tx.emailOutbox.update({
+          where: { id: item.id },
+          data: {
+            status: EmailStatus.SENT,
+            sentAt: new Date(),
+            attempts: { increment: 1 },
+            lastError: "Skipped: demo/reserved email address",
+          },
+        });
+      });
+      continue;
+    }
+
     try {
       if (transporter) {
         await transporter.sendMail({
