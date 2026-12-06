@@ -139,6 +139,8 @@ Real production adapters are implemented for:
 - **Google OAuth:** Configure `AUTH_GOOGLE_MODE=google`, `GOOGLE_CLIENT_ID`, and `GOOGLE_CLIENT_SECRET`. Callback URL: `<APP_URL>/api/auth/callback/google`.
 - **Cloudinary Private Storage:** Configure `STORAGE_MODE=cloudinary`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`. Ensure **PDF and ZIP files delivery** is enabled in Cloudinary Security Settings so authenticated PDF uploads/downloads succeed.
 - **Nodemailer SMTP:** Configure `MAIL_MODE=smtp`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`.
+  - **Demo & Reserved Email Guard:** `isDemoOrReservedEmail()` in [`src/lib/mail/mailer.ts`](./src/lib/mail/mailer.ts) (tested in [`tests/unit/mailer.test.ts`](./tests/unit/mailer.test.ts)) blocks real SMTP delivery to `@example.com`, `example.org`, `example.net`, `localhost`, and RFC 2606/6761 reserved TLDs (`.example`, `.test`, `.invalid`, `.localhost`), marking them skipped in `EmailOutbox`.
+- **Crawler & Privacy Controls:** [`src/app/robots.ts`](./src/app/robots.ts) disallows search indexing (`Disallow: /`) for the private enterprise app, and `src/app/[locale]/privacy` provides the localized privacy notice page.
 
 > **Note:** These external adapters were not tested against live Google, Cloudinary, or SMTP accounts because no external credentials were provided.
 
