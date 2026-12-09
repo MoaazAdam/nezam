@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { MfaStatus } from "@/generated/prisma/client";
 import { getEnv } from "@/env";
 import { requirePendingMfaContext } from "@/lib/auth/context";
+import { generateTotpCode } from "@/lib/auth/totp";
 import { TwoFactorClient } from "./two-factor-client";
 
 const DEMO_TOTP_SECRETS: Record<string, string> = {
@@ -32,12 +33,14 @@ export default async function TwoFactorPage({
   const mode = ctx.mfaStatus === MfaStatus.PENDING_SETUP ? "setup" : "challenge";
   const demoSecret =
     env.DEMO_MODE && mode === "challenge" ? DEMO_TOTP_SECRETS[ctx.email] : undefined;
+  const initialDemoCode = demoSecret ? generateTotpCode(demoSecret) : undefined;
 
   return (
     <TwoFactorClient
       mode={mode}
       demoSecret={demoSecret}
       demoAccountEmail={demoSecret ? ctx.email : undefined}
+      initialDemoCode={initialDemoCode}
     />
   );
 }

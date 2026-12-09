@@ -4,14 +4,64 @@ import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 
+const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+function decodeBase32Browser(input: string): Uint8Array<ArrayBuffer> {
+  const cleaned = input.toUpperCase().replace(/=+$/g, "").replace(/\s+/g, "");
+  let bits = 0;
+  let value = 0;
+  const bytes: number[] = [];
+
+  for (const ch of cleaned) {
+    const idx = BASE32_ALPHABET.indexOf(ch);
+    if (idx === -1) continue;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+
+  return new Uint8Array(bytes);
+}
+
+async function generateTotpCodeBrowser(secret: string, timeMs = Date.now()): Promise<string> {
+  const counter = Math.floor(timeMs / 1000 / 30);
+  const counterBuf = new ArrayBuffer(8);
+  const view = new DataView(counterBuf);
+  view.setUint32(0, Math.floor(counter / 0x1_0000_0000), false);
+  view.setUint32(4, counter >>> 0, false);
+
+  const keyBytes = decodeBase32Browser(secret);
+  const key = await window.crypto.subtle.importKey(
+    "raw",
+    keyBytes,
+    { name: "HMAC", hash: "SHA-1" },
+    false,
+    ["sign"]
+  );
+  const sig = new Uint8Array(await window.crypto.subtle.sign("HMAC", key, counterBuf));
+  const offset = (sig[sig.length - 1] ?? 0) & 0x0f;
+  const code =
+    (((sig[offset] ?? 0) & 0x7f) << 24) |
+    (((sig[offset + 1] ?? 0) & 0xff) << 16) |
+    (((sig[offset + 2] ?? 0) & 0xff) << 8) |
+    ((sig[offset + 3] ?? 0) & 0xff);
+
+  return (code % 1_000_000).toString().padStart(6, "0");
+}
+
 export function TwoFactorClient({
   mode,
   demoSecret,
   demoAccountEmail,
+  initialDemoCode,
 }: {
   mode: "setup" | "challenge";
   demoSecret?: string;
   demoAccountEmail?: string;
+  initialDemoCode?: string;
 }) {
   const t = useTranslations("auth");
   const tApp = useTranslations("app");
@@ -20,6 +70,8 @@ export function TwoFactorClient({
   const router = useRouter();
 
   const [code, setCode] = useState("");
+  const [demoCode, setDemoCode] = useState(initialDemoCode ?? "");
+  const [secondsLeft, setSecondsLeft] = useState(() => 30 - (Math.floor(Date.now() / 1000) % 30));
   const [setupData, setSetupData] = useState<{
     secret: string;
     otpauthUri: string;
@@ -27,6 +79,32 @@ export function TwoFactorClient({
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (mode !== "challenge" || !demoSecret) return;
+
+    let cancelled = false;
+    const refreshDemoCode = async () => {
+      const now = Date.now();
+      setSecondsLeft(30 - (Math.floor(now / 1000) % 30));
+      try {
+        const nextCode = await generateTotpCodeBrowser(demoSecret, now);
+        if (!cancelled) setDemoCode(nextCode);
+      } catch {
+        // Ignore if Web Crypto is unavailable
+      }
+    };
+
+    void refreshDemoCode();
+    const timer = setInterval(() => {
+      void refreshDemoCode();
+    }, 1000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [mode, demoSecret]);
 
   useEffect(() => {
     if (mode === "setup") {
@@ -125,6 +203,29 @@ export function TwoFactorClient({
               </code>
             </div>
             <p>{t("demoTwoFactorStep3")}</p>
+            {demoCode && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2">
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold text-[var(--text-primary)]">
+                    {t("demoTwoFactorLiveCode")}:
+                  </span>
+                  <code dir="ltr" className="select-all font-mono text-sm font-bold text-[var(--accent-teal)]">
+                    {demoCode}
+                  </code>
+                  <span className="text-[11px] text-[var(--text-muted)]">
+                    ({secondsLeft}
+                    {t("demoTwoFactorSecondsSuffix")})
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCode(demoCode)}
+                  className="rounded border border-[var(--accent-teal)] px-2.5 py-1 text-xs font-semibold text-[var(--accent-teal)] transition-colors hover:bg-[var(--accent-teal)] hover:text-white"
+                >
+                  {t("demoTwoFactorAutoFill")}
+                </button>
+              </div>
+            )}
           </div>
         )}
 
